@@ -65,7 +65,8 @@ Then run ```b3d_cli.py``` to convert a 3D tif to B3D compressed HDF5, example co
 
 ```
 python3 b3d_cli.py -i input.tif -o compressed_lossless.h5 --dataset /image --chunk 64 1024 1024 --quant-step 0 # lossless
-python3 b3d_cli.py -i input.tif -o compressed_lossy.h5 --dataset /image --chunk 64 1024 1024 --quant-step 10 # lossy
+python3 b3d_cli.py -i input.tif -o compressed_lossy.h5 --dataset /image --chunk 64 1024 1024 \
+            --quant-step 1 --read-noise 1.6 --conversion 2.18 # lossy
 ```
 
 
@@ -79,7 +80,8 @@ Then the following command ```x=h5read('/home/user/h5_written_by_B3D.h5','/image
 This is tested with Matlab 2024b. Note that there is bug (or feature?) where allocated GPU pointers 
 are not freed and kept for further use. So Matlab's h5read will hold the temporary file pointer
 in GPU. It should not be freed externally (e.g. using gpuDevice command). Otherwise, Matlab 
-will crash. It also crashes randomly, but I was not able to reproduce the crash systematically.
+will crash. It also crashes occasionally because of the allocated pointer, 
+but I was not able to reproduce the crash systematically.
 
 
 
