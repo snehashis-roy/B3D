@@ -1,8 +1,14 @@
-# Experimental Linux command-line port
+# Experimental Linux command-line port for B3D compression library
+
+
 
 
 This is an **unverified port in progress**, written by **ChatGPT**. Do not use for important data until you 
-build and validate it against known files. This port has been tested with the following environment,
+build and validate it against known files. 
+
+Corresponding publication: http://www.biorxiv.org/content/early/2017/07/21/164624
+
+This port has been tested with the following environment,
 
 ```
 Conda 23.3.1
