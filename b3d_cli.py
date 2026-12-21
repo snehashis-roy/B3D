@@ -11,6 +11,8 @@ import time
 import glob
 from tqdm import tqdm
 import dask.array as da
+import tifffile
+import numpy as np
 
 FILTER_ID = 32016 # This is for B3D
 
@@ -49,35 +51,79 @@ def uint32(value):
         raise argparse.ArgumentTypeError('must fit in an unsigned 32-bit integer')
     return number
 
+class TiffStack:
+
+    def __init__(self, files):
+
+        self.files = files
+        try:
+            first = tifffile.memmap(files[0])
+        except:
+            first=tifffile.imread(files[0])
+
+        self.shape = (len(files), *first.shape)
+        self.dtype = first.dtype
+        self.ndim = 3
+        self.size = np.prod(self.shape)
+
+        del first
+
+    def __len__(self):
+        return len(self.files)
+
+    def __getitem__(self, index):
+
+        if not isinstance(index, tuple):
+            index = (index,)
+
+        index = index + (slice(None),) * (3 - len(index))
+
+        z_idx, y_idx, x_idx = index
+
+        indices = np.arange(len(self.files))[z_idx]
+
+        def read_slice(i):
+            try:
+                img = tifffile.memmap(self.files[int(i)])
+                return img[y_idx, x_idx]
+            except ValueError:
+                with tifffile.TiffFile(self.files[i]) as tif:
+                    return tif.asarray()[y_idx, x_idx]
+
+        if np.isscalar(indices):
+            return read_slice(indices)
+
+        return np.stack([read_slice(i) for i in indices])
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('-i', required=True, help='Input TIFF file', dest='input')
+    parser = argparse.ArgumentParser(description="Convert a 3D tif or a folder with multiple tif files to B3D compressed HDF5 file. "
+                                                 "It is assumed that libB3D_HDF5_plugin.so file is in the same directory as this script.")
+    parser.add_argument('-i', required=True, help='Input 3D TIFF or a folder containing multiple 2D tifs.', dest='input')
     parser.add_argument('-o',  required=True, dest='output', help='Output compressed .h5 or .hdf5 file')
     parser.add_argument('--chunks', type=positive_int, nargs='+', required=True,
-                        help='chunk dimensions, e.g. 256 256 for 2D or 16 256 256 for 3D. Bigger chunk size uses more '
+                        help='Chunk dimensions, e.g. 256 256 for 2D or 16 1024 1024 for 3D. Bigger chunk size uses more '
                              'GPU memory. E.g. a 128 1024 1024 chunk requirs about 5GB of GPU memory.')
 
     parser.add_argument('--dataset', default='/image', help='Output HDF5 dataset name (default: /image)',
                         required=False)
     parser.add_argument('--quant-step', type=scaled_parameter, default=0, metavar='Q',
-                        help='loss relative to noise; 0 means lossless (default: 0). Higher number is more quantization '
+                        help='Loss relative to noise; 0 means lossless (default: 0). Higher number is more quantization '
                              'resulting in lower size but higher difference from original. E.g. --quant-step 1 means compression '
                              'errors are 1\\sigma less than the noise, where \sigma is the input noise standard deviation '
                              'given in --read-noise. DO NOT use more than 3. ')
     parser.add_argument('--read-noise', type=scaled_parameter, default=0, metavar='E',
-                        help='camera read noise in electrons (default: 0). This is noise standard deviation. '
+                        help='Camera read noise in electrons (default: 0). This is noise standard deviation. '
                              'A reasonable number is 1.6 as given in the paper.')
-    parser.add_argument('--mode', type=int, choices=(1, 2), default=1,
-                        help='B3D compression mode (default: 1). Mode 1 applies prediction and quantization together '
-                             'after adjusting for the camera noise model. Mode 2 quantizes first, then applies prediction. '
-                             'Mode 1 is suitable for smaller quantization step (<2), mode 2 suitable for higher quantization (>=3)')
+
     parser.add_argument('--conversion', type=scaled_parameter, default=1, metavar='DN_PER_E',
                         help='camera conversion in DN/electron (default: 1). DN=digital number. It is a scaling factor of image. '
                              'A reasonable number is 2.1845 as given in the paper.')
     parser.add_argument('--background', type=uint32, default=0, metavar='DN',
                         help='camera background offset in integer DN (default: 0). DO NOT change unless absolutely certain.')
-
+    parser.add_argument('--mode', type=int, choices=(1, 2), default=1,
+                        help='B3D compression mode (default: 1). Mode 1 applies prediction and quantization together '
+                             'after adjusting for the camera noise model. Mode 2 quantizes first, then applies prediction. '
+                             'Mode 1 is suitable for smaller quantization step (<2), mode 2 suitable for higher quantization (>=3)')
     args = parser.parse_args(argv)
     if args.conversion == 0:
         parser.error('--conversion must round to a positive value')
@@ -130,15 +176,16 @@ def main(argv=None):
         dim=image.shape
         dtype=image.dtype
     elif os.path.isdir(args.input):
-        files = sorted(glob.glob(os.path.join(args.input,"*.tif")))
+        files = sorted(glob.glob(os.path.join(args.input, '*.tif')))
+        image = TiffStack(files)
+        dim = image.shape
+        dtype = image.dtype
 
-        first = tifffile.imread(files[0])
-        dim=(len(files),first.shape[0], first.shape[1])
-        dtype = first.dtype
     else:
         raise ValueError('input must be a directory or file. You entered: {}'.format(args.input))
 
     print('Input image shape {}'.format(dim))
+    print("Image dtype:", image.dtype)
 
     #if image.ndim not in (2, 3) or any(n == 0 for n in image.shape):
     #    raise ValueError(f'TIFF must be a nonempty 2-D image or 3-D stack; got shape {image.shape}')
@@ -152,7 +199,7 @@ def main(argv=None):
     if len(chunk) != len(dim) or any(c > n for c, n in zip(chunk, dim)):
         raise ValueError('chunk dimensions must match and fit within the image shape')
 
-
+    '''
     fd, temp_path = tempfile.mkstemp(prefix='b3d-', suffix='.h5', dir=output.parent)
     print(f'Temporary HDF5 file path: {temp_path}')
     os.close(fd)
@@ -171,14 +218,32 @@ def main(argv=None):
                     dset[i]=tifffile.imread(f)
             staging.flush()
 
-
-
     t2=time.perf_counter()-t1
     print(f"Elapsed time: {t2:.2f} seconds")
+    '''
 
     t1=time.perf_counter()
+
+    source = image
+
+    with h5py.File(output, 'x') as destination:
+        output_created = True
+        result = destination.create_dataset(args.dataset, shape=source.shape, dtype=source.dtype,
+                                            chunks=chunk, compression=FILTER_ID, compression_opts=options)
+        for start in tqdm(range(0, source.shape[0], chunk[0])):
+            selection = ((slice(start, min(start + chunk[0], source.shape[0])),)
+                         + (slice(None),) * (source.ndim - 1))
+            result[selection] = source[selection]
+        destination.flush()
+        for offset in itertools.product(*(range(0, n, c) for n, c in zip(source.shape, chunk))):
+            filter_mask, _ = result.id.read_direct_chunk(offset)
+            if filter_mask & 1:
+                raise RuntimeError(f'B3D was skipped for chunk {offset}')
+
+    '''
     with h5py.File(temp_path, 'r') as staging:
         source = staging['image']
+        
         with h5py.File(output, 'x') as destination:
             output_created = True
             result = destination.create_dataset(args.dataset, shape=source.shape, dtype=source.dtype,
@@ -192,6 +257,7 @@ def main(argv=None):
                 filter_mask, _ = result.id.read_direct_chunk(offset)
                 if filter_mask & 1:
                     raise RuntimeError(f'B3D was skipped for chunk {offset}')
+    '''
     t2=time.perf_counter()-t1
     print(f'Wrote {output} ({args.dataset}) in {t2:.2f} seconds')
     if temp_path is not None:
