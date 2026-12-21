@@ -2,8 +2,7 @@
 
 
 This is an **unverified port in progress**, written by ChatGPT. Do not use for important data until you 
-build and validate it against known files. The upstream documentation supports HDF5 1.8.15+ but 
-expressly excludes HDF5 1.10.x. However, this port has been tested with the following environment,
+build and validate it against known files. This port has been tested with the following environment,
 
 ```
 Conda 23.3.1
