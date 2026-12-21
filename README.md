@@ -81,7 +81,10 @@ This is tested with Matlab 2024b. Note that there is bug (or feature?) where all
 are not freed and kept for further use. So Matlab's h5read will hold the temporary file pointer
 in GPU. It should not be freed externally (e.g. using gpuDevice command). Otherwise, Matlab 
 will crash. It also crashes occasionally because of the allocated pointer, 
-but I was not able to reproduce the crash systematically.
+but I was not able to reproduce the crash systematically. Note that Matlab HDF5 convention is XYZ (WHD)
+while Python HDF5 convention is ZYX (DHW).
+
+
 
 
 
