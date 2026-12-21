@@ -11,7 +11,7 @@ https://github.com/balintbalazs/B3D
 
 Corresponding publication: http://www.biorxiv.org/content/early/2017/07/21/164624
 
-Four files are modified by **ChatGPT**. 
+Five files are modified by **ChatGPT**. 
 ```
 B3D/source/src/B3D_cudaCompress/CPU/EncodeCPU.cpp
 B3D/source/src/B3D_cudaCompress/CPU/GolombRiceCPU.cpp
