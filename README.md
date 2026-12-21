@@ -9,14 +9,26 @@ Conda 23.3.1
 Python 3.10.9
 HDF5 1.10.6, bundled with Anaconda (Anaconda/lib/libhdf5.so)
 CUDA-11.8
+cuDNN 8.9.7.29
 GCC 11.5.0
 cmake 4.5.1, bundled with Anaconda
 h5py 3.7.0
 ```
 
+
+Make sure the appropriate CUDA paths are added to LD_LIBRARY_PATH. E.g.,
+```
+/usr/local/CUDA-11.8/extras/CUPTI/lib64/
+/usr/local/CUDA-11.8/nvvm/lib64:
+/usr/local/CUDA-11.8/lib64/stubs:
+/usr/local/CUDA-11.8/lib64:
+/usr/local/cuDNN-8.9.7.29_cuda11/lib
+```
+
+
 Compile using the following commands,
 
-```sh
+```
 mkdir build
 cd build/
 cmake -DCMAKE_CXX_FLAGS="-Wno-cpp" ../
