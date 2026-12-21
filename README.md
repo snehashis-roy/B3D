@@ -3,10 +3,25 @@
 
 
 
-This is an **unverified port in progress**, written by **ChatGPT**. Do not use for important data until you 
-build and validate it against known files. 
+This is an **unverified Linux port in progress** of the B3D compression library
+written by Bálint Balázs,
+```
+https://github.com/balintbalazs/B3D
+```
 
 Corresponding publication: http://www.biorxiv.org/content/early/2017/07/21/164624
+
+Four files are modified by **ChatGPT**. 
+```
+B3D/source/src/B3D_cudaCompress/CPU/EncodeCPU.cpp
+B3D/source/src/B3D_cudaCompress/CPU/GolombRiceCPU.cpp
+B3D/source/src/B3D_cudaCompress/CPU/YCoCgCPU.cpp
+B3D/source/src/B3D_HDF5_plugin/cudaCompressFunctions.cpp
+B3D/source/src/B3D_HDF5_plugin/HDF5_plugin.cpp
+```
+
+Do not use for important data until you build and validate it against known files. 
+
 
 This port has been tested with the following environment,
 
