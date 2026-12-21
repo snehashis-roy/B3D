@@ -8,6 +8,9 @@ import sys
 import tempfile
 import zarr
 import time
+import glob
+from tqdm import tqdm
+import dask.array as da
 
 FILTER_ID = 32016 # This is for B3D
 
@@ -63,14 +66,15 @@ def main(argv=None):
                              'errors are 1\\sigma less than the noise, where \sigma is the input noise standard deviation '
                              'given in --read-noise. DO NOT use more than 3. ')
     parser.add_argument('--read-noise', type=scaled_parameter, default=0, metavar='E',
-                        help='camera read noise in electrons (default: 0). This is noise standard deviation. ')
+                        help='camera read noise in electrons (default: 0). This is noise standard deviation. '
+                             'A reasonable number is 1.6 as given in the paper.')
     parser.add_argument('--mode', type=int, choices=(1, 2), default=1,
                         help='B3D compression mode (default: 1). Mode 1 applies prediction and quantization together '
                              'after adjusting for the camera noise model. Mode 2 quantizes first, then applies prediction. '
                              'Mode 1 is suitable for smaller quantization step (<2), mode 2 suitable for higher quantization (>=3)')
     parser.add_argument('--conversion', type=scaled_parameter, default=1, metavar='DN_PER_E',
                         help='camera conversion in DN/electron (default: 1). DN=digital number. It is a scaling factor of image. '
-                             'DO NOT change unless absolutely certain.')
+                             'A reasonable number is 2.1845 as given in the paper.')
     parser.add_argument('--background', type=uint32, default=0, metavar='DN',
                         help='camera background offset in integer DN (default: 0). DO NOT change unless absolutely certain.')
 
@@ -119,40 +123,56 @@ def main(argv=None):
     if not info & h5py.h5z.FILTER_CONFIG_ENCODE_ENABLED:
         raise RuntimeError('B3D filter does not support compression')
 
-    # Read only the first image series. TIFF metadata is not copied to HDF5.
-    '''
-    with tifffile.TiffFile(args.input) as tif:
-        if not tif.series:
-            raise ValueError('TIFF contains no image series')
-        if len(tif.series) != 1:
-            raise ValueError('TIFF has multiple image series; select/export one series first')
-        image = tif.series[0].asarray()
-    '''
+    if os.path.isfile(args.input):
 
-    store = tifffile.imread(args.input, aszarr=True)
+        store = tifffile.imread(args.input, aszarr=True)
+        image = zarr.open(store, mode='r')
+        dim=image.shape
+        dtype=image.dtype
+    elif os.path.isdir(args.input):
+        files = sorted(glob.glob(os.path.join(args.input,"*.tif")))
 
-    image = zarr.open(store, mode='r')
+        first = tifffile.imread(files[0])
+        dim=(len(files),first.shape[0], first.shape[1])
+        dtype = first.dtype
+    else:
+        raise ValueError('input must be a directory or file. You entered: {}'.format(args.input))
+
+    print('Input image shape {}'.format(dim))
+
     #if image.ndim not in (2, 3) or any(n == 0 for n in image.shape):
     #    raise ValueError(f'TIFF must be a nonempty 2-D image or 3-D stack; got shape {image.shape}')
 
-    if image.dtype.kind not in 'ui' or image.dtype.itemsize not in (1, 2):
-        raise ValueError(f'TIFF pixels must be 8-bit or 16-bit integers; got {image.dtype}')
+    if dtype.kind not in 'ui' or dtype.itemsize not in (1, 2):
+        raise ValueError(f'TIFF pixels must be 8-bit or 16-bit integers; got {dtype}')
 
     # The original filter accepts little-endian integers only.
     #image = image.astype(image.dtype.newbyteorder('<'), copy=False)
-    chunk = tuple(args.chunks) if args.chunks else image.shape
-    if len(chunk) != image.ndim or any(c > n for c, n in zip(chunk, image.shape)):
+    chunk = tuple(args.chunks)
+    if len(chunk) != len(dim) or any(c > n for c, n in zip(chunk, dim)):
         raise ValueError('chunk dimensions must match and fit within the image shape')
 
 
     fd, temp_path = tempfile.mkstemp(prefix='b3d-', suffix='.h5', dir=output.parent)
     print(f'Temporary HDF5 file path: {temp_path}')
     os.close(fd)
+    print('Done')
     t1=time.perf_counter()
-    with h5py.File(temp_path, 'w') as staging:
-        staging.create_dataset('image', data=image)
-    del image
-    store.close()
+    if os.path.isfile(args.input):
+        with h5py.File(temp_path, 'w') as staging:
+            staging.create_dataset('image', data=image, dtype=dtype)
+        del image
+        store.close()
+    else:
+        with h5py.File(temp_path, 'w') as staging:
+            dset = staging.create_dataset("image", shape=dim, dtype=dtype, chunks=chunk, compression=None)
+            for i, f in enumerate(tqdm(files)):
+                with tifffile.TiffFile(f) as tif:
+                    dset[i]=tifffile.imread(f)
+            staging.flush()
+
+
+
     t2=time.perf_counter()-t1
     print(f"Elapsed time: {t2:.2f} seconds")
 
@@ -161,8 +181,7 @@ def main(argv=None):
         source = staging['image']
         with h5py.File(output, 'x') as destination:
             output_created = True
-            result = destination.create_dataset(
-                args.dataset, shape=source.shape, dtype=source.dtype,
+            result = destination.create_dataset(args.dataset, shape=source.shape, dtype=source.dtype,
                 chunks=chunk, compression=FILTER_ID, compression_opts=options)
             for start in range(0, source.shape[0], chunk[0]):
                 selection = ((slice(start, min(start + chunk[0], source.shape[0])),)
@@ -180,20 +199,7 @@ def main(argv=None):
             os.unlink(temp_path)
         except OSError as exc:
             print(f'b3d: could not remove temporary file {temp_path}: {exc}', file=sys.stderr)
-    '''
-    except (OSError, RuntimeError, ValueError, KeyError) as exc:
-        print(f'b3d: {exc}', file=sys.stderr)
-        if output_created:
-            print(f'b3d: output may be incomplete; inspect or remove {output}', file=sys.stderr)
-        return 1
-    
-    finally:
-        if temp_path is not None:
-            try:
-                os.unlink(temp_path)
-            except OSError as exc:
-                print(f'b3d: could not remove temporary file {temp_path}: {exc}', file=sys.stderr)
-    '''
+
 
 if __name__ == '__main__':
     sys.exit(main())
