@@ -156,9 +156,8 @@ def main(argv=None):
         parser.exit(1, f'b3d: missing Python dependency: {exc}. Install h5py, numpy and tifffile.\n')
 
     output = Path(args.output)
-    temp_path = None
-    output_created = False
-    #try:
+
+
     if not output.parent.is_dir():
         raise ValueError(f'output directory does not exist: {output.parent}')
     if os.path.lexists(output):
@@ -183,51 +182,30 @@ def main(argv=None):
 
     else:
         raise ValueError('input must be a directory or file. You entered: {}'.format(args.input))
-
+    
     print('Input image shape {}'.format(dim))
     print("Image dtype:", image.dtype)
 
-    #if image.ndim not in (2, 3) or any(n == 0 for n in image.shape):
-    #    raise ValueError(f'TIFF must be a nonempty 2-D image or 3-D stack; got shape {image.shape}')
+    if image.ndim not in (2, 3) or any(n == 0 for n in image.shape):
+        raise ValueError(f'TIFF must be a nonempty 2-D image or 3-D stack; got shape {image.shape}')
 
     if dtype.kind not in 'ui' or dtype.itemsize not in (1, 2):
         raise ValueError(f'TIFF pixels must be 8-bit or 16-bit integers; got {dtype}')
 
     # The original filter accepts little-endian integers only.
-    #image = image.astype(image.dtype.newbyteorder('<'), copy=False)
+
     chunk = tuple(args.chunks)
     if len(chunk) != len(dim) or any(c > n for c, n in zip(chunk, dim)):
         raise ValueError('chunk dimensions must match and fit within the image shape')
 
-    '''
-    fd, temp_path = tempfile.mkstemp(prefix='b3d-', suffix='.h5', dir=output.parent)
-    print(f'Temporary HDF5 file path: {temp_path}')
-    os.close(fd)
-    print('Done')
-    t1=time.perf_counter()
-    if os.path.isfile(args.input):
-        with h5py.File(temp_path, 'w') as staging:
-            staging.create_dataset('image', data=image, dtype=dtype)
-        del image
-        store.close()
-    else:
-        with h5py.File(temp_path, 'w') as staging:
-            dset = staging.create_dataset("image", shape=dim, dtype=dtype, chunks=chunk, compression=None)
-            for i, f in enumerate(tqdm(files)):
-                with tifffile.TiffFile(f) as tif:
-                    dset[i]=tifffile.imread(f)
-            staging.flush()
 
-    t2=time.perf_counter()-t1
-    print(f"Elapsed time: {t2:.2f} seconds")
-    '''
 
     t1=time.perf_counter()
 
     source = image
 
     with h5py.File(output, 'x') as destination:
-        output_created = True
+
         result = destination.create_dataset(args.dataset, shape=source.shape, dtype=source.dtype,
                                             chunks=chunk, compression=FILTER_ID, compression_opts=options)
         for start in tqdm(range(0, source.shape[0], chunk[0])):
@@ -240,31 +218,9 @@ def main(argv=None):
             if filter_mask & 1:
                 raise RuntimeError(f'B3D was skipped for chunk {offset}')
 
-    '''
-    with h5py.File(temp_path, 'r') as staging:
-        source = staging['image']
-        
-        with h5py.File(output, 'x') as destination:
-            output_created = True
-            result = destination.create_dataset(args.dataset, shape=source.shape, dtype=source.dtype,
-                chunks=chunk, compression=FILTER_ID, compression_opts=options)
-            for start in range(0, source.shape[0], chunk[0]):
-                selection = ((slice(start, min(start + chunk[0], source.shape[0])),)
-                             + (slice(None),) * (source.ndim - 1))
-                result[selection] = source[selection]
-            destination.flush()
-            for offset in itertools.product(*(range(0, n, c) for n, c in zip(source.shape, chunk))):
-                filter_mask, _ = result.id.read_direct_chunk(offset)
-                if filter_mask & 1:
-                    raise RuntimeError(f'B3D was skipped for chunk {offset}')
-    '''
+
     t2=time.perf_counter()-t1
     print(f'Wrote {output} ({args.dataset}) in {t2:.2f} seconds')
-    if temp_path is not None:
-        try:
-            os.unlink(temp_path)
-        except OSError as exc:
-            print(f'b3d: could not remove temporary file {temp_path}: {exc}', file=sys.stderr)
 
 
 if __name__ == '__main__':
