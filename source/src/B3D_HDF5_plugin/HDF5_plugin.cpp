@@ -241,8 +241,11 @@ extern "C" {
 		}
 		//pShared->create(config);
 		// set B3D_INSTANCE environment variable to GPUResources pointer
-		sprintf(buffer, "B3D_INSTANCE=%p", pShared);
-		putenv(buffer);
+		//sprintf(buffer, "B3D_INSTANCE=%p", pShared);
+		//putenv(buffer);
+        snprintf(buffer, sizeof(buffer), "%p", static_cast<void*>(pShared));
+        setenv("B3D_INSTANCE", buffer, 1);
+        
 
 
 		#ifdef H5Z_CUDACOMPRESS_DEBUG
@@ -318,8 +321,10 @@ extern "C" {
 			else {
 				shared = new GPUResources(sizeX, sizeY, sizeZ, DEVICE);
 			}
-			sprintf(buffer, "B3D_INSTANCE=%p", shared);
-			putenv(buffer);
+			//sprintf(buffer, "B3D_INSTANCE=%p", shared);
+			//putenv(buffer);
+            snprintf(buffer, sizeof(buffer), "%p", static_cast<void*>(shared));
+            setenv("B3D_INSTANCE", buffer, 1);
 		}
 		 
 

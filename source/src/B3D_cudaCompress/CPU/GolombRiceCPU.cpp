@@ -3,7 +3,7 @@
 #include <cmath>
 
 #include <cudaCompress/util.h>
-
+#include <climits>
 
 namespace cudaCompress {
 

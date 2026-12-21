@@ -1,5 +1,5 @@
 #include "cudaCompressFunctions.h"
-
+#include <cmath>
 using namespace cudaCompress;
 
 void compressImageLL3D(

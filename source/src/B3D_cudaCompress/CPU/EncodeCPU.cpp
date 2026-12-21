@@ -32,7 +32,7 @@ std::string getCoderName(ECoder coder)
         case CODER_RUNLENGTH_HUFFMAN:
             return "Run-length + Huffman";
         default:
-            return false;
+            return "Unknown";
     }
 }
 

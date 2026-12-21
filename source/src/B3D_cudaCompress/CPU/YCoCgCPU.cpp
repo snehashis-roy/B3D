@@ -3,7 +3,7 @@
 #include <memory>
 
 #include <cudaCompress/util.h>
-
+#include <cstring>
 
 namespace cudaCompress {
 
