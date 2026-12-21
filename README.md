@@ -48,7 +48,7 @@ python3 b3d_cli.py -i input.tif -o compressed_lossy.h5 --dataset /image --chunk 
 ```
 
 
-To use this plugin with Matlab's h5read, export the path to libB3D_HDF5_plugin.so as HDF5_PLUGIN_PATH,
+To use this plugin with Matlab's h5read, export the path to ```libB3D_HDF5_plugin.so``` as ```HDF5_PLUGIN_PATH```,
 ```
 export HDF5_PLUGIN_PATH=/home/user/folder_containing_libB3D_HDF5_plugin.so/
 matlab &
