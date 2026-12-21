@@ -1,7 +1,7 @@
 # Experimental Linux command-line port
 
 
-This is an **unverified port in progress**, written by ChatGPT. Do not use for important data until you 
+This is an **unverified port in progress**, written by **ChatGPT**. Do not use for important data until you 
 build and validate it against known files. This port has been tested with the following environment,
 
 ```
@@ -43,5 +43,9 @@ matlab &
 ```
 Confirm the correct path has been included in Matlab via ```getenv('HDF5_PLUGIN_PATH')```.
 Then the following command ```x=h5read('/home/user/h5_written_by_B3D.h5','/image')``` will work.
-Note that there is bug where GPU pointers allocated are not correctly freed. So Matlab's h5read may crash time to time. 
+This is tested with Matlab 2024b. Note that there is bug (or feature?) where allocated GPU pointers 
+are not freed and kept for further use. So Matlab's h5read will crash Matlab some time.
+I was not able to reproduce the crash systematically.
+
+
 
