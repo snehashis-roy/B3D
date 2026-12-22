@@ -10,11 +10,21 @@ import zarr
 import time
 import glob
 from tqdm import tqdm
+import nd2
 import dask.array as da
 import tifffile
 import numpy as np
 
+
+
 FILTER_ID = 32016 # This is for B3D
+# HDF5 reads this setting when its library is initialized, so set it
+    # before importing h5py. Preserve any existing plugin directories.
+script_dir = str(Path(__file__).resolve().parent)
+existing_paths = os.environ.get('HDF5_PLUGIN_PATH')
+os.environ['HDF5_PLUGIN_PATH'] = os.pathsep.join(path for path in (script_dir, existing_paths) if path)
+print('HDF5_PLUGIN_PATH is : {}'.format(os.environ['HDF5_PLUGIN_PATH']))
+import h5py
 
 
 def positive_int(value):
@@ -95,10 +105,35 @@ class TiffStack:
 
         return np.stack([read_slice(i) for i in indices])
 
+
+class ND2Stack:
+
+    def __init__(self, filename):
+        self.file = nd2.ND2File(filename)
+        self.image = self.file.to_dask()
+
+        self.shape = self.image.shape
+        self.dtype = self.image.dtype
+        self.ndim = self.image.ndim
+        self.size = self.image.size
+
+    def __getitem__(self, index):
+        return self.image[index].compute()
+
+    def close(self):
+        self.file.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.close()
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Convert a 3D tif or a folder with multiple tif files to B3D compressed HDF5 file. "
+    parser = argparse.ArgumentParser(description="Convert a 3D tif, Nikon ND2, or a folder with multiple tif files to B3D compressed HDF5 file. "
                                                  "It is assumed that libB3D_HDF5_plugin.so file is in the same directory as this script.")
-    parser.add_argument('-i', required=True, help='Input 3D TIFF or a folder containing multiple 2D tifs.', dest='input')
+    parser.add_argument('-i', required=True, help='Input 3D TIFF, 3D ND2, or a folder containing multiple 2D tifs. ND2 files '
+                                                  'must be non-tiled, tiled ND2 files are not suppored.', dest='input')
     parser.add_argument('-o',  required=True, dest='output', help='Output compressed .h5 or .hdf5 file')
     parser.add_argument('--chunks', type=positive_int, nargs='+', required=True,
                         help='Chunk dimensions, e.g. 256 256 for 2D or 16 1024 1024 for 3D. Bigger chunk size uses more '
@@ -140,20 +175,6 @@ def main(argv=None):
     if not args.dataset.startswith('/') or args.dataset == '/':
         parser.error('--dataset must be an absolute HDF5 dataset path starting with "/"')
 
-    # HDF5 reads this setting when its library is initialized, so set it
-    # before importing h5py. Preserve any existing plugin directories.
-    script_dir = str(Path(__file__).resolve().parent)
-    existing_paths = os.environ.get('HDF5_PLUGIN_PATH')
-    os.environ['HDF5_PLUGIN_PATH'] = os.pathsep.join(
-        path for path in (script_dir, existing_paths) if path
-    )
-
-    try:
-        import h5py
-        import numpy as np
-        import tifffile
-    except ImportError as exc:
-        parser.exit(1, f'b3d: missing Python dependency: {exc}. Install h5py, numpy and tifffile.\n')
 
     output = Path(args.output)
 
@@ -169,9 +190,12 @@ def main(argv=None):
         raise RuntimeError('B3D filter does not support compression')
 
     if os.path.isfile(args.input):
-
-        store = tifffile.imread(args.input, aszarr=True)
-        image = zarr.open(store, mode='r')
+        _, ext = os.path.splitext(args.input)
+        if str(ext).lower() in ('.tif', '.tiff'):
+            store = tifffile.imread(args.input, aszarr=True)
+            image = zarr.open(store, mode='r')
+        elif str(ext).lower()=='.nd2':
+            image = ND2Stack(args.input)
         dim=image.shape
         dtype=image.dtype
     elif os.path.isdir(args.input):
@@ -182,7 +206,7 @@ def main(argv=None):
 
     else:
         raise ValueError('input must be a directory or file. You entered: {}'.format(args.input))
-    
+
     print('Input image shape {}'.format(dim))
     print("Image dtype:", image.dtype)
 
@@ -221,7 +245,10 @@ def main(argv=None):
 
     t2=time.perf_counter()-t1
     print(f'Wrote {output} ({args.dataset}) in {t2:.2f} seconds')
-
+    try:
+        image.close()
+    except:
+        pass
 
 if __name__ == '__main__':
     sys.exit(main())
