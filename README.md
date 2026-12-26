@@ -2,6 +2,7 @@
 
 
 
+## Linux Port with Cmake 
 
 This is an **unverified Linux port in progress** of the B3D compression library
 written by Bálint Balázs,
@@ -46,6 +47,7 @@ Make sure the appropriate CUDA paths are added to LD_LIBRARY_PATH. E.g.,
 /usr/local/cuDNN-8.9.7.29_cuda11/lib
 ```
 
+## Compilation
 
 Compile using the following commands,
 
@@ -100,6 +102,7 @@ options:
 
 ```
 
+## Matlab 
 
 To use this plugin with Matlab's h5read, export the path to ```libB3D_HDF5_plugin.so``` as ```HDF5_PLUGIN_PATH```,
 ```
@@ -116,6 +119,12 @@ but I was not able to reproduce the crash systematically. Note that Matlab HDF5 
 while Python HDF5 convention is ZYX (DHW).
 
 
-
+## Fiji
+Open Fiji after exporting the HDF5_PLUGIN_PATH
+```
+export HDF5_PLUGIN_PATH=/home/user/folder_containing_libB3D_HDF5_plugin.so/
+Fiji &
+```
+Then use Fiji->File->Import HDF5 to open the compressed HDF5 file.
 
 
